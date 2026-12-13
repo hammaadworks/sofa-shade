@@ -1,0 +1,6 @@
+# built output (python3 build.py), previews and local task briefs
+index.html
+_test.html
+_dev.html
+tasks/
+.DS_Store

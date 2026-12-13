@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sofa Shade</title>
+<meta name="claude:search" content="A room visualiser that recolours the sofa in a living room photo to any fabric shade. Tap a colour swatch or snap a photo of a fabric and drag to pick its colour; paint seats and back separately, change the room lighting, hold to see the original and keep looks to compare.">
+<style>
+  :root { color-scheme:light dark; --bg:light-dark(#f6f3ef,#1c1917); --card:light-dark(#fff,#272320); --ink:light-dark(#2a2522,#f3ede7); --mute:light-dark(#71675f,#a89f98); --line:light-dark(#e4ddd6,#3d3631); --acc:#8a5a44; --acc-ink:#fff; --shadow:0 6px 20px rgba(40,25,15,.18); }
+  * { box-sizing:border-box; min-width:0; }
+  ::selection { background:#8a5a4433; }
+  body { margin:0; font:16px/1.45 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--ink); overflow-x:clip; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  main { max-width:1120px; margin:0 auto; padding:0 14px calc(110px + env(safe-area-inset-bottom)); }
+  button, .btn { font:inherit; font-size:15px; min-height:44px; padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px; -webkit-touch-callout:none; }
+  button:focus-visible, .btn:focus-within, .tile:focus-within { outline:2px solid var(--acc); outline-offset:2px; }
+  .main { background:var(--acc); color:var(--acc-ink); border-color:var(--acc); font-weight:600; }
+  svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  input[type=file] { display:none; }
+
+  /* photo, pinned on phones */
+  .stage { position:sticky; top:0; z-index:5; background:var(--bg); padding:10px 0 8px; }
+  .frame { position:relative; }
+  canvas#room { display:block; width:100%; height:auto; border-radius:14px; background:#ddd; }
+  .ov { position:absolute; min-height:36px; padding:6px 12px; font-size:13px; font-weight:600; border:0; border-radius:999px; color:#fff; background:rgba(28,22,18,.55); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+  .ov svg { width:17px; height:17px; }
+  #orig { left:8px; bottom:8px; }
+  #orig.held { background:#fff; color:#2a2522; }
+  .ovr { position:absolute; right:8px; bottom:8px; display:flex; gap:6px; }
+  .ovr .ov { position:static; }
+  .ov.ic { width:36px; padding:0; }
+  body.fixing canvas#room { touch-action:none; cursor:crosshair; }
+  .busy { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; border-radius:14px; background:rgba(28,22,18,.55); color:#fff; font-weight:600; text-align:center; padding:20px; -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); }
+  .busy .spin { width:34px; height:34px; border-radius:50%; border:3px solid rgba(255,255,255,.3); border-top-color:#fff; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .busy button { min-height:36px; padding:4px 14px; border-radius:999px; font-size:14px; background:rgba(255,255,255,.15); color:#fff; border-color:rgba(255,255,255,.4); }
+  .parts { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:8px; }
+  .parts button { flex-direction:column; gap:3px; min-height:58px; padding:6px 2px; border-radius:12px; font-size:12px; line-height:1.15; text-align:center; }
+  .parts button.on { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600; }
+  .parts i { width:20px; height:20px; border-radius:50%; box-shadow:inset 0 0 0 1px rgba(0,0,0,.15), 0 0 0 1.5px rgba(255,255,255,.6); }
+  .parts .all { width:20px; height:20px; border-radius:50%; overflow:hidden; display:flex; box-shadow:0 0 0 1.5px rgba(255,255,255,.6); }
+  .parts .all b { flex:1; }
+
+  /* tabs */
+  .tabs { display:flex; gap:4px; padding:4px; margin:6px 0 14px; background:var(--card); border:1px solid var(--line); border-radius:14px; }
+  .tabs button { flex:1; min-height:40px; padding:6px 4px; border:0; border-radius:10px; background:none; color:var(--mute); font-size:14px; font-weight:600; }
+  .tabs button.on { background:var(--bg); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .badge { min-width:20px; height:20px; padding:0 6px; border-radius:10px; background:var(--acc); color:#fff; font-size:12px; line-height:20px; }
+  .badge:empty { display:none; }
+  [hidden] { display:none !important; }
+
+  /* colour grid: swatch with the name below */
+  #shades { display:grid; grid-template-columns:repeat(auto-fill, minmax(58px,1fr)); gap:14px 10px; }
+  .tile { position:relative; display:flex; flex-direction:column; align-items:center; gap:5px; min-height:0; padding:0; border:0; border-radius:0; background:none; font-size:11.5px; line-height:1.2; color:var(--mute); }
+  .tile .sw { width:100%; aspect-ratio:1; border-radius:14px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.1); transition:transform .15s cubic-bezier(.2,.8,.2,1); }
+  .tile:active .sw { transform:scale(.92); }
+  .tile.on .sw { outline:2.5px solid var(--acc); outline-offset:2px; }
+  .tile.on { color:var(--ink); font-weight:600; }
+  .tile span:last-child { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile.tool .sw { display:flex; align-items:center; justify-content:center; background:var(--card); box-shadow:inset 0 0 0 1.5px var(--line); color:var(--acc); }
+  .tile.tool .sw svg { width:24px; height:24px; }
+  .tile.tool.rainbow .sw { background:conic-gradient(#d65,#db5,#6b6,#5bc,#66c,#b6b,#d65); color:#fff; }
+  .tile input[type=color] { position:absolute; inset:0; width:100%; height:100%; opacity:0; border:0; padding:0; cursor:pointer; }
+  details { margin-top:18px; border-top:1px solid var(--line); }
+  summary { cursor:pointer; color:var(--mute); font-size:14px; padding:12px 0 4px; }
+  .slider { display:grid; grid-template-columns:112px 1fr; align-items:center; gap:10px; margin:8px 0; font-size:14px; color:var(--mute); }
+  input[type=range] { width:100%; height:32px; accent-color:var(--acc); }
+  .moods { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .moods button { min-height:38px; padding:6px 12px; border-radius:999px; font-size:14px; }
+  .moods button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .empty { color:var(--mute); font-size:14px; text-align:center; padding:28px 12px; }
+  #looks { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  #looks figure { margin:0; position:relative; }
+  #looks img { cursor:zoom-in; }
+  .pick2 { position:absolute; top:6px; right:6px; width:30px; height:30px; min-height:0; padding:0; border-radius:50%; border:2px solid #fff; background:rgba(0,0,0,.35); color:#fff; }
+  .pick2.on { background:var(--acc); }
+  .pick2 svg { width:16px; height:16px; stroke-width:2.6; }
+  .cmpbar { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:10px; justify-content:space-between; margin-bottom:12px; padding:8px 8px 8px 14px; background:var(--card); border:1px solid var(--line); border-radius:14px; font-size:14px; color:var(--mute); }
+  #looks img { width:100%; border-radius:10px; display:block; }
+  #looks figcaption { font-size:12px; color:var(--mute); display:flex; gap:4px; align-items:center; margin-top:5px; line-height:1.3; }
+  #looks figcaption i { width:12px; height:12px; border-radius:3px; flex:none; }
+
+  /* floating camera button */
+  .fab { position:fixed; right:calc(16px + env(safe-area-inset-right)); bottom:calc(18px + env(safe-area-inset-bottom)); z-index:20; min-height:56px; padding:0 20px 0 16px; border-radius:28px; border:0; box-shadow:var(--shadow); font-size:15px; transition:transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s; }
+  .fab svg { width:22px; height:22px; }
+  .fab:active { transform:scale(.95); }
+  body.picking .fab, body.fixing .fab { transform:translateY(120px); opacity:0; pointer-events:none; }
+
+  /* fabric picker sheet */
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:30; background:var(--card); border-radius:20px 20px 0 0; box-shadow:0 -8px 30px rgba(0,0,0,.2); padding:8px 16px calc(14px + env(safe-area-inset-bottom)); transform:translateY(calc(100% + 40px)); visibility:hidden; transition:transform .32s cubic-bezier(.2,.8,.2,1), visibility 0s .32s; }
+  body.picking .sheet { transform:none; visibility:visible; transition-delay:0s; }
+  .grab { width:40px; height:5px; border-radius:3px; background:var(--line); margin:0 auto 8px; }
+  .sheet header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .sheet h2 { margin:0; font-size:16px; }
+  .sheet header p { margin:0; font-size:13px; color:var(--mute); }
+  .x { min-height:40px; width:40px; padding:0; border-radius:50%; border:0; background:var(--bg); }
+  .pickwrap { position:relative; width:fit-content; margin:10px auto; }
+  .sheet[data-mode=none] .pickwrap { display:none; }
+  /* live camera, floating over the photo */
+  #pip { position:absolute; top:8px; right:8px; z-index:3; width:36%; max-width:240px; aspect-ratio:1; border-radius:16px; overflow:hidden; background:#111; border:2px solid #fff; box-shadow:0 8px 24px rgba(0,0,0,.35); touch-action:none; cursor:grab; animation:pipIn .3s cubic-bezier(.2,.8,.2,1); }
+  @keyframes pipIn { from { transform:scale(.6); opacity:0; } }
+  #live { display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+  #pipRing { position:absolute; left:50%; top:50%; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.4); pointer-events:none; }
+  #pip .pipbar { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:flex-end; padding:6px; background:linear-gradient(transparent, rgba(0,0,0,.45)); }
+  #pip .pipbar button { min-height:34px; padding:4px 12px; border:0; border-radius:999px; font-size:13px; font-weight:700; background:#fff; color:#2a2522; }
+  #pip .pipbar button.x2 { width:34px; padding:0; background:rgba(0,0,0,.5); color:#fff; }
+  #pip .pipbar svg { width:16px; height:16px; }
+  #pip.flash::after { content:""; position:absolute; inset:0; background:#fff; animation:flash .35s ease-out forwards; }
+  @keyframes flash { to { opacity:0; } }
+  body.live .fab { background:var(--ink); border-color:var(--ink); color:var(--bg); }
+  #shadeCv { display:block; max-width:100%; max-height:min(38vh, 340px); border-radius:12px; touch-action:none; cursor:crosshair; }
+  .ring { position:absolute; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.35), 0 3px 10px rgba(0,0,0,.35); pointer-events:none; }
+  .picked { display:flex; align-items:center; gap:10px; }
+  .picked i { width:40px; height:40px; border-radius:10px; box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); flex:none; }
+  .picked .grow { flex:1; font-size:13px; color:var(--mute); }
+  .picked .grow b { display:block; color:var(--ink); font-size:15px; }
+  .sheet .row { display:flex; gap:8px; margin-top:10px; }
+  .sheet .row > * { flex:1; }
+
+  .toast { position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:40; transform:translate(-50%, 20px); opacity:0; padding:10px 16px; border-radius:999px; background:var(--ink); color:var(--bg); font-size:14px; font-weight:600; transition:.25s cubic-bezier(.2,.8,.2,1); pointer-events:none; white-space:nowrap; }
+  .toast.show { transform:translate(-50%, 0); opacity:1; }
+
+  @media (min-width:900px) {
+    main { padding-top:14px; }
+    .two { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:22px; align-items:start; }
+    .stage { top:14px; padding:0; }
+    .tabs { margin-top:0; }
+    .sheet { left:auto; right:24px; bottom:24px; width:400px; border-radius:20px; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+
+  /* rooms */
+  #rooms { display:grid; grid-template-columns:repeat(auto-fill, minmax(100px,1fr)); gap:12px 10px; }
+  .room { position:relative; display:flex; flex-direction:column; gap:5px; min-height:0; padding:0; border:0; background:none; font-size:12.5px; color:var(--mute); text-align:left; align-items:stretch; }
+  .room .th { aspect-ratio:4/3; border-radius:12px; background:var(--card) center/cover; box-shadow:inset 0 0 0 1px var(--line); display:flex; align-items:center; justify-content:center; color:var(--acc); }
+  .room.on .th { outline:2.5px solid var(--acc); outline-offset:2px; }
+  .room.on { color:var(--ink); font-weight:600; }
+  .room .del { position:absolute; top:4px; right:4px; width:28px; height:28px; min-height:0; padding:0; border-radius:50%; border:0; background:rgba(0,0,0,.5); color:#fff; }
+  .room .del svg { width:14px; height:14px; }
+  .room .th svg { width:26px; height:26px; }
+  .fixbox { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+  .fixbox h3 { margin:0 0 4px; font-size:15px; }
+  .fixbox p { margin:0 0 10px; font-size:13px; color:var(--mute); }
+  .fixrow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; }
+  .fixrow button { min-height:38px; padding:6px 12px; border-radius:999px; font-size:14px; }
+  .fixrow button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--mute); margin-top:4px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+
+  /* full screen viewer with pinch zoom and compare */
+  .viewer { position:fixed; inset:0; z-index:50; background:#0d0b0a; overflow:hidden; touch-action:none; animation:vIn .25s ease-out; }
+  @keyframes vIn { from { opacity:0; } }
+  .viewer .in { position:absolute; left:0; top:0; transform-origin:0 0; will-change:transform; }
+  .viewer img { position:absolute; inset:0; width:100%; height:100%; display:block; -webkit-touch-callout:default; -webkit-user-select:none; user-select:none; -webkit-user-drag:none; }
+  .viewer.zoomed img { image-rendering:pixelated; }
+  .viewer .b { clip-path:inset(0 0 0 50%); }
+  .viewer.stack img { height:50%; }
+  .viewer.stack .b { top:50%; clip-path:none !important; }
+  .viewer.stack .handle { display:none; }
+  .viewer.stack #vLB { position:absolute; left:12px; top:calc(50% + 10px); }
+  .viewer .handle { position:absolute; top:0; bottom:0; width:0; border-left:2px solid #fff; box-shadow:0 0 6px rgba(0,0,0,.5); }
+  .viewer .knob { position:absolute; top:50%; left:-22px; width:44px; height:44px; margin-top:-22px; border-radius:50%; background:#fff; color:#2a2522; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 10px rgba(0,0,0,.4); cursor:ew-resize; }
+  .vbar { position:absolute; left:0; right:0; display:flex; gap:8px; padding:10px 12px; pointer-events:none; }
+  .vbar > * { pointer-events:auto; }
+  .vbar.top { top:0; padding-top:calc(10px + env(safe-area-inset-top)); justify-content:space-between; align-items:flex-start; }
+  .vbar.bot { bottom:0; padding-bottom:calc(12px + env(safe-area-inset-bottom)); justify-content:center; }
+  .vbar .ov { position:static; }
+  .vlab { max-width:45%; padding:6px 10px; border-radius:10px; background:rgba(0,0,0,.55); color:#fff; font-size:12px; line-height:1.3; }
+  .vhint { position:absolute; left:50%; bottom:calc(70px + env(safe-area-inset-bottom)); transform:translateX(-50%); color:rgba(255,255,255,.75); font-size:12px; white-space:nowrap; pointer-events:none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="two">
+    <section class="stage">
+      <div class="frame">
+        <canvas id="room" width="1600" height="1200" aria-label="Your hall with the sofa"></canvas>
+        <div id="pip" hidden aria-label="Live camera"><video id="live" playsinline muted autoplay></video><span id="pipRing"></span><div class="pipbar"><button id="snap">Snap</button><button class="x2" id="pipX" aria-label="Stop camera"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+        <button class="ov" id="orig" aria-label="Hold to see the original"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Before</button>
+        <div class="ovr">
+          <button class="ov ic" id="shareNow" aria-label="Share"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
+          <button class="ov" id="keep"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Keep</button>
+          <button class="ov ic" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+        <div class="busy" id="busy" hidden><div class="spin"></div><div id="busyT">Claude is finding the furniture…</div><button id="busyX">Cancel</button></div>
+      </div>
+      <div class="parts" id="parts" aria-label="What to paint"></div>
+    </section>
+    <section>
+      <nav class="tabs" role="tablist">
+        <button data-t="colours" class="on">Colours</button>
+        <button data-t="rooms">Rooms</button>
+        <button data-t="light">Light</button>
+        <button data-t="kept">Kept <span class="badge" id="keptN"></span></button>
+      </nav>
+      <div id="tab-colours">
+        <div id="shades"></div>
+        <details>
+          <summary>Fine-tune the shade</summary>
+          <div class="slider"><span>Lighter / darker</span><input type="range" id="lift" min="-30" max="30" value="0"></div>
+          <div class="slider"><span>Colour range</span><input type="range" id="tol" min="2" max="25" value="__TOL__"></div>
+        </details>
+      </div>
+      <div id="tab-rooms" hidden>
+        <div id="rooms"></div>
+        <div class="fixbox">
+          <h3>Fix the selection</h3>
+          <p>See what will be painted, then brush on the photo to add or remove areas.</p>
+          <div class="fixrow">
+            <button id="fixOn">Show selection</button>
+            <button data-fm="add" class="on" hidden>Add</button>
+            <button data-fm="erase" hidden>Erase</button>
+            <button id="fixUndo" hidden>Undo</button>
+          </div>
+          <div class="slider" id="brushRow" hidden><span>Brush size</span><input type="range" id="brush" min="6" max="80" value="24"></div>
+          <div class="legend" id="legend" hidden></div>
+        </div>
+      </div>
+      <div id="tab-light" hidden>
+        <div class="moods" id="moods"></div>
+        <div class="slider"><span>Warm ↔ Cool</span><input type="range" id="temp" min="-50" max="50" value="0"></div>
+        <div class="slider"><span>Dim ↔ Bright</span><input type="range" id="amb" min="-40" max="40" value="0"></div>
+        <div class="slider"><span>Sunlight</span><input type="range" id="sun" min="0" max="100" value="0"></div>
+      </div>
+      <div id="tab-kept" hidden>
+        <div class="cmpbar" id="cmpbar" hidden><span id="cmpT">Tick two looks to compare</span><button class="main" id="cmpGo" style="min-height:38px;padding:6px 14px">Compare</button></div>
+        <p class="empty" id="looksHint">Tap ♡ Keep on the photo to line looks up here.</p>
+        <div id="looks"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<button class="main fab" id="liveBtn"><svg viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg><span>Live camera</span></button>
+
+<div class="sheet" id="sheet" role="dialog" aria-label="Pick a colour from your fabric photo">
+  <div class="grab"></div>
+  <header>
+    <div><h2 id="sheetH">Pick the fabric colour</h2><p id="sheetP">Drag the circle onto plain fabric</p></div>
+    <button class="x" id="sheetX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </header>
+  <div class="pickwrap"><canvas id="shadeCv" width="10" height="10"></canvas><span class="ring" id="ring"></span></div>
+  <div class="picked"><i id="pickSw"></i><div class="grow"><b>Photo colour</b>Showing on your sofa now</div></div>
+  <div class="row">
+    <label class="btn"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>Take photo<input type="file" accept="image/*" capture="environment" class="fabric"></label>
+    <label class="btn"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Gallery<input type="file" accept="image/*" class="fabric"></label>
+  </div>
+  <button class="main" id="pickSave" style="width:100%;margin-top:8px">Save to my colours</button>
+</div>
+<div class="viewer" id="viewer" hidden>
+  <div class="in" id="vin"><img id="vA" alt=""><img id="vB" class="b" alt="" hidden><div class="handle" id="vH" hidden><div class="knob"><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></div></div></div>
+  <div class="vbar top"><span class="vlab" id="vLA"></span><span class="vlab" id="vLB" hidden></span></div>
+  <div class="vhint" id="vHint">Pinch or double-tap to zoom</div>
+  <div class="vbar bot">
+    <button class="ov" id="vShare"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button>
+    <button class="ov" id="vMode" hidden><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="8" rx="1.5"/><rect x="4" y="13" width="16" height="8" rx="1.5"/></svg><span>Stack</span></button>
+    <button class="ov" id="vClose"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const PHOTOS = __PHOTOS__;     // three photos of the hall, 1600x1200
+const Z = __ZONES__;           // traced outline, seats, cushions, and ottoman/table shapes per photo
+const FABRIC_AT = __FABRIC__; // a point on plain seat fabric in those photos
+const PARTS = [['seat', 'Seats'], ['frame', 'Back & arms'], ['cushion', 'Cushions'], ['extra', 'Ottomans & table']];
+const GROUPS = [
+  ['Your sofa', [['Original', '#d4aaa3']]],
+  ['Whites & creams', [['Ivory', '#ece4d4'], ['Cream', '#e8dcc6'], ['Off white', '#e2ddd2'], ['Pearl', '#d9d3c7'], ['Champagne', '#d8c3a0'], ['Oat', '#cbbda4']]],
+  ['Beiges & browns', [['Sand', '#c9b393'], ['Beige', '#cdb79e'], ['Camel', '#b08856'], ['Taupe', '#8f8072'], ['Mocha', '#7a5c48'], ['Coffee', '#5e4535'], ['Chocolate', '#4a3328'], ['Tan', '#a87b55']]],
+  ['Greys & blacks', [['Silver', '#c4c4c2'], ['Light grey', '#b9b7b2'], ['Ash', '#9a9792'], ['Steel grey', '#6f7377'], ['Charcoal', '#4a4a4c'], ['Graphite', '#3a3a3d'], ['Black', '#222224']]],
+  ['Pinks & reds', [['Blush', '#e3bfb7'], ['Dusty pink', '#c99c96'], ['Rose gold', '#c4917f'], ['Old rose', '#a8737a'], ['Coral', '#d07a64'], ['Red', '#9e2b2b'], ['Maroon', '#6e2430'], ['Wine', '#6b2d3a']]],
+  ['Yellows & oranges', [['Lemon', '#e2cf7a'], ['Mustard', '#c49a3a'], ['Gold', '#b38b3c'], ['Ochre', '#b07a2e'], ['Peach', '#e0a989'], ['Terracotta', '#b05e3e'], ['Rust', '#9a4f32'], ['Burnt orange', '#b0562a']]],
+  ['Greens', [['Mint', '#b7d1c0'], ['Sage', '#9fae95'], ['Pista', '#a9b98a'], ['Olive', '#6b6b3f'], ['Moss', '#58663a'], ['Emerald', '#2f5d45'], ['Bottle green', '#244536'], ['Forest', '#2c4a35']]],
+  ['Blues & teals', [['Powder blue', '#b2c4d6'], ['Sky blue', '#8fa9c2'], ['Duck egg', '#a9c3c0'], ['Aqua', '#6fa8a6'], ['Teal', '#2f6467'], ['Peacock', '#1f5a66'], ['Royal blue', '#2c4c8a'], ['Navy', '#2c3a55'], ['Midnight', '#1f2638']]],
+  ['Purples', [['Lilac', '#b9a7c4'], ['Lavender', '#9c8fb5'], ['Mauve', '#9c7b86'], ['Plum', '#5e3550'], ['Aubergine', '#432c3e']]],
+];
+const SHADES = GROUPS.flatMap(g => g[1]);
+
+const lin = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const gam = c => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+const f = t => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
+const fi = t => t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27);
+function rgb2lab(r, g, b) {
+  r = lin(r); g = lin(g); b = lin(b);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+function lab2rgb(L, a, b) {
+  const y = (L + 16) / 116, x = a / 500 + y, z = y - b / 200;
+  const X = fi(x) * 0.95047, Y = fi(y), Z = fi(z) * 1.08883, c = v => Math.max(0, Math.min(255, gam(Math.max(0, v))));
+  return [c(3.2406 * X - 1.5372 * Y - 0.4986 * Z), c(-0.9689 * X + 1.8758 * Y + 0.0415 * Z), c(0.0557 * X - 0.2040 * Y + 1.0570 * Z)];
+}
+const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+const unhex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+
+// ---- rooms: the three traced photos, plus the person's own photos outlined by Claude ----
+const BUILTIN = [['1', 'Two ottomans'], ['2', 'Table + ottomans'], ['3', 'Table only']].map(([id, name]) => ({
+  id, name, photo: PHOTOS[id], builtin: true, fabric: FABRIC_AT,
+  zones: { outline: [{ p: Z.outline }], seats: Z.seats.map(p => ({ p })), cushion: Z.cushions.map(p => ({ p })), extra: Z.objects[id] },
+}));
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+};
+let rooms = store.get('sofa-rooms', []);
+const edits = store.get('sofa-edits', {}); // brush strokes per room id
+const allRooms = () => [...BUILTIN, ...rooms];
+const roomOf = id => allRooms().find(r => r.id === id) || BUILTIN[0];
+const partName = k => k === 'extra' && !roomOf(S.scene).builtin ? 'Other pieces' : PARTS.find(p => p[0] === k)[1];
+const saveRooms = () => store.set('sofa-rooms', rooms) || toast('Saved for now; this device would not keep it');
+
+const room = $('room'), rg = room.getContext('2d');
+const buf = document.createElement('canvas'), bg = buf.getContext('2d', { willReadFrequently: true }); // photo + recoloured sofa, before lighting
+const ORIG = { c: unhex('#d4aaa3'), n: 'Original' };
+const S = { scene: '1', part: 'all', paint: { seat: ORIG, frame: ORIG, cushion: ORIG, extra: ORIG }, cache: {}, fix: false, fixMode: 'add' };
+
+// Per photo: pixels, Lab, how much each pixel belongs to each part, and the fabric colour of each part.
+function prepare(r) {
+  if (S.cache[r.id]) return Promise.resolve(S.cache[r.id]);
+  return new Promise((done, fail) => {
+    const im = new Image();
+    im.onerror = fail;
+    im.onload = () => {
+      const Zr = r.zones, shapes = [...Zr.outline, ...Zr.seats, ...Zr.cushion, ...Zr.extra];
+      const pts = shapes.flatMap(s => s.e ? [[s.e[0] - s.e[2], s.e[1] - s.e[3]], [s.e[0] + s.e[2], s.e[1] + s.e[3]]] : s.p);
+      const pad = r.builtin ? 0 : 40, W = im.width, H = im.height;
+      let bx = 0, by = 0, bw = W, bh = H;
+      if (pts.length) {
+        bx = Math.max(0, Math.floor(Math.min(...pts.map(p => p[0])) - pad)); by = Math.max(0, Math.floor(Math.min(...pts.map(p => p[1])) - pad));
+        bw = Math.min(W, Math.ceil(Math.max(...pts.map(p => p[0])) + pad)) - bx; bh = Math.min(H, Math.ceil(Math.max(...pts.map(p => p[1])) + pad)) - by;
+      }
+      const c = document.createElement('canvas'); c.width = bw; c.height = bh;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(im, -bx, -by);
+      const base = g.getImageData(0, 0, bw, bh);
+      const mask = list => {
+        g.clearRect(0, 0, bw, bh); g.filter = 'blur(2px)'; g.fillStyle = '#fff';
+        for (const s of list) { g.beginPath(); if (s.e) g.ellipse(s.e[0] - bx, s.e[1] - by, s.e[2], s.e[3], 0, 0, 7); else s.p.forEach(([x, y], i) => i ? g.lineTo(x - bx, y - by) : g.moveTo(x - bx, y - by)); g.closePath(); g.fill(); }
+        g.filter = 'none'; const d = g.getImageData(0, 0, bw, bh).data, m = new Float32Array(bw * bh);
+        for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] / 255; return m;
+      };
+      const O = mask(Zr.outline), Se = mask(Zr.seats), C = mask(Zr.cushion), E = mask(Zr.extra);
+      const n = bw * bh, px = base.data, lab = new Float32Array(n * 3), w = {};
+      PARTS.forEach(([k]) => w[k] = new Float32Array(n));
+      for (let i = 0; i < n; i++) {
+        lab.set(rgb2lab(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]), i * 3);
+        const e = E[i], cu = C[i] * (1 - e);
+        w.extra[i] = e; w.cushion[i] = cu; w.seat[i] = Se[i] * (1 - C[i]) * (1 - e); w.frame[i] = Math.max(0, O[i] - Se[i]) * (1 - C[i]) * (1 - e);
+      }
+      const P = { id: r.id, im, box: [bx, by], bw, bh, base, lab, w, out: new ImageData(bw, bh), tolK: r.builtin ? 1 : 0.6 }; // Claude's outlines are looser, so match the fabric colour more strictly
+      P.src = sources(P, r);
+      for (const s of edits[r.id] || []) stroke(P, s, 0, s.pts.length);
+      S.cache[r.id] = P; done(P);
+    };
+    im.src = r.photo;
+  });
+}
+// The fabric colour each part starts from. Traced photos: a patch of plain seat fabric. Claude's: the median colour of each part.
+function sources(P, r) {
+  const { lab, bw, w, box } = P;
+  if (r.fabric) {
+    const s = [0, 0, 0]; let k = 0;
+    for (let dy = -15; dy <= 15; dy++) for (let dx = -15; dx <= 15; dx++) { const i = (r.fabric[1] - box[1] + dy) * bw + r.fabric[0] - box[0] + dx; for (let j = 0; j < 3; j++) s[j] += lab[i * 3 + j]; k++; }
+    const v = s.map(x => x / k); return Object.fromEntries(PARTS.map(([p]) => [p, v]));
+  }
+  const median = test => {
+    const L = [], A = [], B = [];
+    for (let i = 0; i < w.seat.length; i += 3) if (test(i)) { L.push(lab[i * 3]); A.push(lab[i * 3 + 1]); B.push(lab[i * 3 + 2]); }
+    if (L.length < 60) return null;
+    return [L, A, B].map(v => v.sort((a, b) => a - b)[v.length >> 1]);
+  };
+  const all = median(i => w.seat[i] + w.frame[i] > 0.9) || median(i => w.seat[i] + w.frame[i] + w.cushion[i] + w.extra[i] > 0.9) || [60, 10, 10];
+  return Object.fromEntries(PARTS.map(([p]) => [p, median(i => w[p][i] > 0.9) || all]));
+}
+
+// Brush strokes: add pixels to a part, or erase them from every part. Points are in photo pixels.
+function stroke(P, s, from, to) {
+  const { bw, bh, w, box } = P, r = s.r;
+  for (let j = Math.max(0, from - 1); j < to; j++) {
+    const a = s.pts[Math.max(0, j - 1)], b = s.pts[j], steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (r / 3)));
+    for (let t = 1; t <= steps; t++) {
+      const cx = a[0] + (b[0] - a[0]) * t / steps - box[0], cy = a[1] + (b[1] - a[1]) * t / steps - box[1];
+      for (let y = Math.max(0, cy - r | 0); y < Math.min(bh, cy + r + 1); y++) for (let x = Math.max(0, cx - r | 0); x < Math.min(bw, cx + r + 1); x++) {
+        const f = Math.min(1, Math.max(0, (r - Math.hypot(x - cx, y - cy)) / 3)); if (!f) continue;
+        const i = y * bw + x;
+        for (const [k] of PARTS) { if (s.m === 'add' && k === s.k) w[k][i] = Math.max(w[k][i], f); else w[k][i] *= 1 - f; }
+      }
+    }
+  }
+}
+
+const HI = { seat: [255, 205, 0], frame: [240, 40, 170], cushion: [0, 190, 255], extra: [40, 210, 90] };
+function recolor() {
+  const P = S.cache[S.scene]; if (!P) return;
+  const tol = +$('tol').value * P.tolK, soft = tol * 0.6, lift = +$('lift').value;
+  const tg = Object.fromEntries(PARTS.map(([k]) => [k, S.paint[k] === ORIG ? null : rgb2lab(...S.paint[k].c)]));
+  const live = PARTS.filter(([k]) => tg[k] || S.fix).map(([k]) => k);
+  const px = P.base.data, o = P.out.data, lab = P.lab, n = lab.length / 3;
+  for (let i = 0; i < n; i++) {
+    const p = i * 4, q = i * 3, L = lab[q], a = lab[q + 1], b = lab[q + 2];
+    let r = px[p], g = px[p + 1], bl = px[p + 2];
+    for (const k of live) {
+      const wk = P.w[k][i]; if (!wk) continue;
+      const [Ls, as, bs] = P.src[k];
+      const fab = Math.max(0, Math.min(1, 1 - (Math.hypot(a - as, b - bs) + Math.max(0, Ls - 25 - L) * 0.3 - tol) / soft)), m = wk * fab;
+      if (!m) continue;
+      const t = tg[k];
+      if (t) {
+        const c = lab2rgb(Math.max(0, Math.min(100, t[0] + lift + (L - Ls))), t[1] + (a - as) * 0.5, t[2] + (b - bs) * 0.5);
+        r += (c[0] - px[p]) * m; g += (c[1] - px[p + 1]) * m; bl += (c[2] - px[p + 2]) * m;
+      }
+      if (S.fix) { const h = HI[k], z = 0.55 * m; r += (h[0] - r) * z; g += (h[1] - g) * z; bl += (h[2] - bl) * z; }
+    }
+    o[p] = r; o[p + 1] = g; o[p + 2] = bl; o[p + 3] = 255;
+  }
+  show(false);
+}
+function show(original) { const P = S.cache[S.scene]; if (P) { bg.putImageData(original ? P.base : P.out, P.box[0], P.box[1]); light(); } }
+let pending = 0; // coalesce heavy recolours to one per frame
+const recolorSoon = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; recolor(); }); };
+
+const MOODS = [['Evening lamps', -25, -12, 0], ['As photographed', 0, 0, 0], ['Cool white', 30, 6, 0], ['Daylight', 15, 10, 45], ['Bright sun', -5, 15, 85]];
+function light() {
+  const W = room.width, H = room.height, t = +$('temp').value, b = +$('amb').value, sun = +$('sun').value / 100;
+  rg.save();
+  rg.filter = `brightness(${100 + b}%)`; rg.drawImage(buf, 0, 0); rg.filter = 'none';
+  if (t) {
+    rg.globalCompositeOperation = 'multiply';
+    rg.fillStyle = t > 0 ? `rgb(${255 - t * 1.3},${255 - t * 0.45},255)` : `rgb(255,${255 + t * 0.4},${255 + t * 1.2})`;
+    rg.fillRect(0, 0, W, H);
+  }
+  if (sun) {
+    rg.globalCompositeOperation = 'screen';
+    const g = rg.createLinearGradient(0, 0, W * 0.8, H);
+    g.addColorStop(0, `rgba(255,246,226,${0.6 * sun})`); g.addColorStop(0.55, `rgba(255,246,226,${0.18 * sun})`); g.addColorStop(1, 'rgba(255,246,226,0)');
+    rg.fillStyle = g; rg.fillRect(0, 0, W, H);
+  }
+  rg.restore();
+}
+function renderMoods() {
+  const v = ['temp', 'amb', 'sun'].map(id => +$(id).value);
+  $('moods').innerHTML = MOODS.map(([n, ...m]) => `<button data-m="${m}" class="${m.join() === v.join() ? 'on' : ''}">${n}</button>`).join('');
+}
+$('moods').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.dataset.m.split(',').forEach((v, i) => $(['temp', 'amb', 'sun'][i]).value = v); renderMoods(); light(); });
+['temp', 'amb', 'sun'].forEach(id => $(id).addEventListener('input', () => { renderMoods(); light(); }));
+renderMoods();
+
+async function setScene(id) {
+  S.scene = id; renderSeg(); renderRooms();
+  let P;
+  try { P = await prepare(roomOf(id)); } catch (e) { toast('Could not open that photo'); return; }
+  if (S.scene !== id) return;
+  room.width = buf.width = P.im.width; room.height = buf.height = P.im.height; bg.drawImage(P.im, 0, 0);
+  recolor();
+}
+
+// ---- what to paint, and colours ----
+const label = () => {
+  const v = PARTS.map(([k]) => S.paint[k].n);
+  return v.every(x => x === v[0]) ? v[0] : PARTS.map(([k], i) => `${partName(k)}: ${v[i]}`).join(' · ');
+};
+function renderSeg() {
+  const all = `<span class="all">${PARTS.map(([k]) => `<b style="background:${hex(S.paint[k].c)}"></b>`).join('')}</span>`;
+  $('parts').innerHTML = [['all', 'Whole set'], ...PARTS].map(([k, n]) =>
+    `<button data-p="${k}" class="${k === S.part ? 'on' : ''}">${k === 'all' ? all : `<i style="background:${hex(S.paint[k].c)}"></i>`}${k === 'all' ? n : partName(k)}</button>`).join('');
+  const cur = S.part === 'all' ? (PARTS.every(([k]) => S.paint[k] === S.paint.seat) ? S.paint.seat : null) : S.paint[S.part];
+  document.querySelectorAll('#shades .tile[data-n]').forEach(b => b.classList.toggle('on', !!cur && b.dataset.n === cur.n));
+  if (cur && $('pick')) $('pick').value = hex(cur.c);
+}
+$('parts').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.part = b.dataset.p; renderSeg(); } });
+
+function paint(rgb, name, soon) {
+  const c = rgb.map(Math.round), v = name === 'Original' ? ORIG : { c, n: name || hex(c) };
+  for (const [k] of PARTS) if (S.part === 'all' || S.part === k) S.paint[k] = v;
+  renderSeg(); soon ? recolorSoon() : recolor();
+}
+
+let mine = store.get('sofa-mine', []);
+const esc = t => String(t).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+const tile = ([n, c]) => `<button class="tile" data-c="${c}" data-n="${esc(n)}"><span class="sw" style="background:${c}"></span><span>${esc(n)}</span></button>`;
+const CAM = '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+function renderShades() {
+  $('shades').innerHTML =
+    `<label class="tile tool"><span class="sw">${CAM}</span><span>Camera</span><input type="file" accept="image/*" capture="environment" class="fabric"></label>` +
+    `<label class="tile tool rainbow"><span class="sw"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Any colour</span><input type="color" id="pick" value="#d4aaa3" aria-label="Any colour"></label>` +
+    [...mine, ...SHADES].map(tile).join('');
+  $('pick').addEventListener('input', e => paint(unhex(e.target.value), null, true));
+  bindFabric(); renderSeg();
+}
+$('shades').addEventListener('click', e => { const b = e.target.closest('.tile[data-c]'); if (b) paint(unhex(b.dataset.c), b.dataset.n); });
+['lift', 'tol'].forEach(id => $(id).addEventListener('input', recolorSoon));
+
+// ---- tabs ----
+function openTab(t) {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.t === t));
+  ['colours', 'rooms', 'light', 'kept'].forEach(k => $('tab-' + k).hidden = k !== t);
+  if (t !== 'rooms' && S.fix) setFix(false);
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) openTab(b.dataset.t); });
+
+// ---- hold for before ----
+const o = $('orig');
+o.addEventListener('pointerdown', e => { e.preventDefault(); o.classList.add('held'); show(true); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(t => o.addEventListener(t, () => { if (o.classList.contains('held')) { o.classList.remove('held'); show(false); } }));
+o.addEventListener('contextmenu', e => e.preventDefault());
+
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+
+// ---- fabric photo: a sheet with a draggable sampling ring; the sofa follows live ----
+const sc = $('shadeCv'), sg = sc.getContext('2d', { willReadFrequently: true });
+let pickRGB = null;
+function sampleShade(x, y, r) {
+  x = Math.max(r, Math.min(sc.width - r, x)); y = Math.max(r, Math.min(sc.height - r, y));
+  const d = sg.getImageData(x - r, y - r, r * 2, r * 2).data; const s = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; n++; }
+  return s.map(v => v / n);
+}
+const ring = (fx, fy) => { $('ring').style.left = fx * 100 + '%'; $('ring').style.top = fy * 100 + '%'; };
+function setPicked(rgb) {
+  pickRGB = rgb; $('pickSw').style.background = $('ring').style.background = $('pipRing').style.background = hex(rgb);
+  paint(rgb, 'Photo colour', true);
+}
+function pickAt(fx, fy) {
+  ring(fx, fy);
+  setPicked(sampleShade(fx * sc.width | 0, fy * sc.height | 0, Math.max(4, Math.min(sc.width, sc.height) / 40 | 0)));
+}
+function setMode(m) {
+  $('sheet').dataset.mode = m;
+  const t = { photo: ['Pick the fabric colour', 'Drag the circle onto plain fabric'], none: ['Live camera is not allowed here', 'Use Take photo below instead'] }[m];
+  $('sheetH').textContent = t[0]; $('sheetP').textContent = t[1];
+}
+
+// Live camera in a floating window over the photo: the centre of the view paints the sofa, smoothed so it doesn't flicker.
+const vid = $('live'), pip = $('pip'), vc = document.createElement('canvas'), vg = vc.getContext('2d', { willReadFrequently: true });
+let stream = null, liveT = 0, smooth = null, shown = null;
+async function startLive() {
+  stopLive(); closeSheet(); smooth = shown = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 480 } }, audio: false });
+    pip.hidden = false; document.body.classList.add('live'); liveLabel();
+    vid.srcObject = stream; await vid.play(); tick();
+  } catch (e) { stopLive(); document.body.classList.add('picking'); setMode('none'); }
+}
+function tick() {
+  if (!stream) return;
+  if (vid.videoWidth) {
+    const W = 96, H = Math.round(W * vid.videoHeight / vid.videoWidth), r = 5; vc.width = W; vc.height = H;
+    vg.drawImage(vid, 0, 0, W, H);
+    const d = vg.getImageData((W >> 1) - r, (H >> 1) - r, 2 * r, 2 * r).data, c = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { c[0] += d[i]; c[1] += d[i + 1]; c[2] += d[i + 2]; }
+    const avg = c.map(v => v / (d.length / 4));
+    smooth = smooth ? smooth.map((v, i) => v * 0.55 + avg[i] * 0.45) : avg;
+    if (!shown || Math.hypot(...smooth.map((v, i) => v - shown[i])) > 3) { shown = smooth; setPicked(smooth); }
+  }
+  liveT = setTimeout(tick, 120);
+}
+function stopLive() {
+  clearTimeout(liveT); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null;
+  pip.hidden = true; document.body.classList.remove('live'); liveLabel();
+}
+function liveLabel() { $('liveBtn').lastElementChild.textContent = stream ? 'Stop camera' : 'Live camera'; }
+$('liveBtn').onclick = () => stream ? stopLive() : startLive();
+$('pipX').onclick = stopLive;
+$('snap').onclick = () => { saveColour(); pip.classList.remove('flash'); void pip.offsetWidth; pip.classList.add('flash'); shown = smooth; };
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stopLive(); });
+pip.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  const f = pip.parentElement.getBoundingClientRect(), p = pip.getBoundingClientRect(), dx = e.clientX - p.left, dy = e.clientY - p.top;
+  pip.setPointerCapture(e.pointerId);
+  pip.onpointermove = m => {
+    pip.style.left = Math.max(0, Math.min(f.width - p.width, m.clientX - f.left - dx)) + 'px';
+    pip.style.top = Math.max(0, Math.min(f.height - p.height, m.clientY - f.top - dy)) + 'px'; pip.style.right = 'auto';
+  };
+  pip.onpointerup = pip.onpointercancel = () => pip.onpointermove = null;
+});
+
+function loadImage(file) {
+  return new Promise((ok, no) => { const im = new Image(); im.onload = () => { ok(im); URL.revokeObjectURL(im.src); }; im.onerror = no; im.src = URL.createObjectURL(file); });
+}
+async function openFabric(file) {
+  let im; try { im = await loadImage(file); } catch (e) { return toast('Could not open that photo'); }
+  const k = Math.min(1, 900 / Math.max(im.width, im.height));
+  sc.width = Math.round(im.width * k); sc.height = Math.round(im.height * k); sg.drawImage(im, 0, 0, sc.width, sc.height);
+  stopLive(); document.body.classList.add('picking'); setMode('photo'); pickAt(0.5, 0.5);
+}
+function bindFabric() {
+  document.querySelectorAll('input.fabric').forEach(inp => inp.onchange = e => { const f = e.target.files[0]; if (f) openFabric(f); e.target.value = ''; });
+}
+const fromEvent = e => { const b = sc.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)), Math.max(0, Math.min(1, (e.clientY - b.top) / b.height))]; };
+sc.addEventListener('pointerdown', e => { sc.setPointerCapture(e.pointerId); pickAt(...fromEvent(e)); });
+sc.addEventListener('pointermove', e => { if (sc.hasPointerCapture(e.pointerId)) pickAt(...fromEvent(e)); });
+function closeSheet() { document.body.classList.remove('picking'); }
+$('sheetX').onclick = closeSheet;
+function saveColour() {
+  if (!pickRGB) return;
+  const n = 'Mine ' + (mine.reduce((m, [x]) => Math.max(m, +x.split(' ').pop() || 0), 0) + 1);
+  mine = [[n, hex(pickRGB)], ...mine].slice(0, 12); store.set('sofa-mine', mine);
+  renderShades(); paint(pickRGB, n); toast(`Saved as ${n}`);
+}
+$('pickSave').onclick = () => { saveColour(); closeSheet(); };
+
+// ---- rooms: pick a photo, Claude outlines the furniture ----
+const ROOM_ADD = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+function renderRooms() {
+  $('rooms').innerHTML = `<label class="room"><span class="th">${ROOM_ADD}</span><span>Add a photo</span><input type="file" accept="image/*" id="roomFile"></label>` +
+    allRooms().map(r => `<button class="room${r.id === S.scene ? ' on' : ''}" data-r="${r.id}"><span class="th"></span><span>${esc(r.name)}</span>${r.builtin ? '' : `<span class="del" data-del="${r.id}" role="button" aria-label="Remove ${esc(r.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>`}</button>`).join('');
+  document.querySelectorAll('#rooms [data-r] .th').forEach(t => t.style.backgroundImage = `url("${roomOf(t.parentElement.dataset.r).photo}")`);
+  $('roomFile').onchange = e => { const f = e.target.files[0]; if (f) addRoom(f); e.target.value = ''; };
+}
+$('rooms').addEventListener('click', e => {
+  const d = e.target.closest('[data-del]');
+  if (d) {
+    const r = roomOf(d.dataset.del);
+    if (!confirm(`Remove "${r.name}"?`)) return;
+    rooms = rooms.filter(x => x.id !== r.id); delete S.cache[r.id]; delete edits[r.id]; saveRooms(); store.set('sofa-edits', edits);
+    if (S.scene === r.id) setScene('1'); else renderRooms();
+    return;
+  }
+  const b = e.target.closest('[data-r]'); if (b) setScene(b.dataset.r);
+});
+
+const PROMPT = `You are the vision step of a sofa colour visualiser. The image is a photo of a room or a showroom. Find the upholstered (fabric-covered) furniture whose fabric colour the person wants to change: mainly the sofa or sectional, plus ottomans, pouffes, upholstered benches or chairs.
+
+Trace each region's outer edge closely with a polygon of 12 to 40 points, in order around the shape. Coordinates are integers from 0 to 1000: x is the fraction of the image width times 1000 (0 = left edge), y is the fraction of the image height times 1000 (0 = top edge). Trace slightly outside the edge rather than inside: the app keeps only pixels whose colour matches the fabric, so a little background inside a polygon is fine, but missing fabric is not.
+
+Reply with only JSON in this shape:
+{"found": true, "note": "one short sentence about what you found", "sofa": [[[x,y], ...]], "seats": [[[x,y], ...]], "cushions": [[[x,y], ...]], "others": [[[x,y], ...]]}
+
+- sofa: the whole sofa body (backrest, arms, seat cushions, base and skirt), one polygon per separate sofa piece. Leave out legs, floor, rugs and walls.
+- seats: the top surfaces of the seat cushions only, where people sit.
+- cushions: loose decorative pillows resting on the sofa, one polygon each.
+- others: each ottoman, pouffe, upholstered stool, bench or armchair, one polygon each. Not wooden, glass or metal tables.
+Use [] for a group with nothing in it. If there is no upholstered furniture, set "found" to false and say why in "note".`;
+
+let samplerP = null;
+const sampler = () => samplerP ||= (window.claude && claude.use ? claude.use('sample') : Promise.resolve(null)).catch(() => null);
+let aiCtl = null;
+$('busyX').onclick = () => aiCtl && aiCtl.abort();
+const polys = (v, W, H) => (Array.isArray(v) ? v : []).map(p => Array.isArray(p) ? p.filter(q => Array.isArray(q) && q.length >= 2 && isFinite(q[0]) && isFinite(q[1])).map(([x, y]) => [Math.round(Math.max(0, Math.min(1000, x)) * W / 1000), Math.round(Math.max(0, Math.min(1000, y)) * H / 1000)]) : []).filter(p => p.length >= 3).map(p => ({ p }));
+async function addRoom(file) {
+  let im; try { im = await loadImage(file); } catch (e) { return toast('Could not open that photo'); }
+  const k = Math.min(1, 1280 / Math.max(im.width, im.height)), W = Math.round(im.width * k), H = Math.round(im.height * k);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(im, 0, 0, W, H);
+  const photo = c.toDataURL('image/jpeg', 0.84), blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.84));
+  const sample = await sampler();
+  const lim = sample && await sample.limits().catch(() => null);
+  if (!sample || !lim || !lim.images) return toast('Claude can only outline photos inside the Claude app');
+  // show the new photo while Claude works
+  room.width = W; room.height = H; rg.drawImage(c, 0, 0);
+  $('busy').hidden = false; $('busyT').textContent = 'Claude is finding the furniture…';
+  aiCtl = new AbortController();
+  let res;
+  try { res = await sample.json(PROMPT, { images: [blob], modelTier: 'complex', signal: aiCtl.signal }); }
+  catch (e) {
+    $('busy').hidden = true; setScene(S.scene);
+    const why = { cancelled: '', not_granted: 'Claude was not allowed, so the photo was not added', rate_limited: 'Claude is busy right now. Try again in a minute', refused: 'Claude could not work with that photo', image_rejected: 'That photo could not be sent. Try another one', invalid_json: 'Claude\'s answer was unclear. Try again' }[e && e.code];
+    if (why !== '') toast(why || 'Something went wrong. Try again');
+    return;
+  }
+  $('busy').hidden = true;
+  const zones = { outline: polys(res && res.sofa, W, H), seats: polys(res && res.seats, W, H), cushion: polys(res && res.cushions, W, H), extra: polys(res && res.others, W, H) };
+  const r = { id: 'r' + Date.now(), name: 'Room ' + (rooms.length + 1), photo, zones };
+  rooms.push(r); saveRooms();
+  await setScene(r.id);
+  const found = zones.outline.length + zones.extra.length;
+  toast(found ? 'Found it. Pick a colour, or fix the selection below' : (res && res.note) || 'No sofa found. Brush it in with Fix the selection');
+  if (!found) setFix(true);
+}
+
+// ---- fix the selection with a brush ----
+function setFix(on) {
+  S.fix = on; document.body.classList.toggle('fixing', on);
+  $('fixOn').textContent = on ? 'Done' : 'Show selection'; $('fixOn').classList.toggle('main', on);
+  ['brushRow', 'legend', 'fixUndo'].forEach(id => $(id).hidden = !on);
+  document.querySelectorAll('[data-fm]').forEach(b => b.hidden = !on);
+  $('legend').innerHTML = PARTS.map(([k]) => `<span><i style="background:rgb(${HI[k]})"></i>${partName(k)}</span>`).join('');
+  recolor();
+}
+$('fixOn').onclick = () => setFix(!S.fix);
+document.querySelectorAll('[data-fm]').forEach(b => b.onclick = () => { S.fixMode = b.dataset.fm; document.querySelectorAll('[data-fm]').forEach(x => x.classList.toggle('on', x === b)); });
+let cur = null;
+const roomPt = e => { const b = room.getBoundingClientRect(); return [(e.clientX - b.left) * room.width / b.width, (e.clientY - b.top) * room.height / b.height]; };
+room.addEventListener('pointerdown', e => {
+  if (!S.fix) return;
+  const P = S.cache[S.scene]; if (!P) return;
+  if (S.fixMode === 'add' && S.part === 'all') { toast('Pick a part above first, like Seats'); return; }
+  room.setPointerCapture(e.pointerId);
+  const b = room.getBoundingClientRect();
+  cur = { m: S.fixMode, k: S.part, r: Math.round(+$('brush').value * room.width / b.width / 2), pts: [roomPt(e)] };
+  stroke(P, cur, 0, 1); recolorSoon();
+});
+room.addEventListener('pointermove', e => {
+  if (!cur || !room.hasPointerCapture(e.pointerId)) return;
+  cur.pts.push(roomPt(e)); stroke(S.cache[S.scene], cur, cur.pts.length - 1, cur.pts.length); recolorSoon();
+});
+const endStroke = () => { if (!cur) return; (edits[S.scene] ||= []).push(cur); cur = null; store.set('sofa-edits', edits); };
+room.addEventListener('pointerup', endStroke); room.addEventListener('pointercancel', endStroke);
+$('fixUndo').onclick = () => {
+  const list = edits[S.scene]; if (!list || !list.length) return toast('Nothing to undo');
+  list.pop(); store.set('sofa-edits', edits); delete S.cache[S.scene]; setScene(S.scene);
+};
+
+// ---- full screen viewer: pinch / double-tap / wheel zoom, and a before-after style compare ----
+const vw = $('viewer'), vin = $('vin'), vA = $('vA'), vB = $('vB');
+const VS = { s: 1, x: 0, y: 0, fw: 0, fh: 0, split: 0.5, share: null };
+function fit(ratio) {
+  const W = innerWidth, H = innerHeight;
+  VS.fw = Math.min(W, H * ratio); VS.fh = VS.fw / ratio; VS.s = 1; VS.x = (W - VS.fw) / 2; VS.y = (H - VS.fh) / 2;
+  vin.style.width = VS.fw + 'px'; vin.style.height = VS.fh + 'px'; apply();
+}
+function apply() {
+  const W = innerWidth, H = innerHeight, w = VS.fw * VS.s, h = VS.fh * VS.s;
+  VS.x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, VS.x));
+  VS.y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, VS.y));
+  vin.style.transform = `translate(${VS.x}px,${VS.y}px) scale(${VS.s})`;
+  vw.classList.toggle('zoomed', VS.s > 3);
+}
+function zoomAt(mx, my, s) { s = Math.max(1, Math.min(12, s)); VS.x = mx - (mx - VS.x) * s / VS.s; VS.y = my - (my - VS.y) * s / VS.s; VS.s = s; apply(); }
+function setSplit(f) { VS.split = Math.max(0, Math.min(1, f)); vB.style.clipPath = `inset(0 0 0 ${VS.split * 100}%)`; $('vH').style.left = VS.split * 100 + '%'; }
+// a = {src, label}; b optional for compare
+function openViewer(a, b) {
+  vA.src = a.src; $('vLA').textContent = a.label;
+  vB.hidden = $('vH').hidden = $('vLB').hidden = !b;
+  if (b) { vB.src = b.src; $('vLB').textContent = b.label; setSplit(0.5); }
+  $('vHint').textContent = b ? 'Drag the handle to compare · pinch to zoom' : 'Pinch or double-tap to zoom';
+  VS.share = b ? () => sideBySide(a, b) : () => Promise.resolve(a);
+  $('vMode').hidden = !b; vw.hidden = false;
+  const im = new Image(); im.onload = () => { VS.ratio = im.width / im.height; setStack(!!b && innerHeight > innerWidth); }; im.src = a.src;
+}
+function setStack(on) {
+  vw.classList.toggle('stack', on); $('vMode').lastElementChild.textContent = on ? 'Slider' : 'Stack';
+  fit(on ? VS.ratio / 2 : VS.ratio);
+}
+$('vClose').onclick = () => { vw.hidden = true; vw.classList.remove('stack'); };
+$('vMode').onclick = () => setStack(!vw.classList.contains('stack'));
+addEventListener('keydown', e => { if (e.key === 'Escape' && !vw.hidden) vw.hidden = true; });
+addEventListener('resize', () => { if (!vw.hidden && VS.ratio) fit(vw.classList.contains('stack') ? VS.ratio / 2 : VS.ratio); });
+const pts = new Map(); let pinch = null, lastTap = 0, dragSplit = false;
+vw.addEventListener('pointerdown', e => {
+  if (e.target.closest('.vbar button')) return;
+  vw.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (e.target.closest('.knob')) { dragSplit = true; return; }
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: VS.s, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, x: VS.x, y: VS.y };
+  } else if (pts.size === 1) {
+    const now = Date.now();
+    if (now - lastTap < 300) { zoomAt(e.clientX, e.clientY, VS.s > 1.5 ? 1 : 3); lastTap = 0; } else lastTap = now;
+  }
+});
+vw.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (dragSplit) { const r = vin.getBoundingClientRect(); setSplit((e.clientX - r.left) / r.width); return; }
+  if (pts.size === 2 && pinch) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const s = Math.max(1, Math.min(12, pinch.s * d / pinch.d));
+    VS.x = mx - (pinch.mx - pinch.x) * s / pinch.s; VS.y = my - (pinch.my - pinch.y) * s / pinch.s; VS.s = s; apply();
+  } else if (pts.size === 1 && VS.s > 1) { VS.x += e.clientX - prev[0]; VS.y += e.clientY - prev[1]; apply(); }
+});
+const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) dragSplit = false; };
+vw.addEventListener('pointerup', up); vw.addEventListener('pointercancel', up);
+vw.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, VS.s * Math.exp(-e.deltaY * 0.002)); }, { passive: false });
+
+const nowLook = () => ({ src: room.toDataURL('image/jpeg', 0.9), label: label() });
+$('full').onclick = () => openViewer(nowLook());
+room.addEventListener('click', () => { if (!S.fix) openViewer(nowLook()); });
+
+// ---- share: the phone's share sheet where allowed; otherwise press-and-hold the picture ----
+function sideBySide(a, b) {
+  return Promise.all([a, b].map(x => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.src = x.src; }))).then(([A, B]) => {
+    const w = 1000, h = Math.round(w * A.height / A.width), bar = 64, c = document.createElement('canvas');
+    c.width = w * 2 + 12; c.height = h + bar; const g = c.getContext('2d');
+    g.fillStyle = '#f6f3ef'; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(A, 0, 0, w, h); g.drawImage(B, w + 12, 0, w, h);
+    g.fillStyle = '#2a2522'; g.font = '600 26px -apple-system, system-ui, sans-serif'; g.textBaseline = 'middle';
+    const clip = t => t.length > 60 ? t.slice(0, 58) + '…' : t;
+    g.fillText(clip(a.label), 16, h + bar / 2); g.fillText(clip(b.label), w + 28, h + bar / 2);
+    return { src: c.toDataURL('image/jpeg', 0.88), label: `${a.label}  vs  ${b.label}` };
+  });
+}
+async function share(look) {
+  const bin = atob(look.src.split(',')[1]), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const file = new File([u8], 'sofa-idea.jpg', { type: 'image/jpeg' }), text = 'Sofa idea: ' + look.label;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  if (vw.hidden || vA.src !== look.src) openViewer(look);
+  toast('Press and hold the picture, then tap Share');
+}
+$('shareNow').onclick = () => share(nowLook());
+$('vShare').onclick = () => VS.share && VS.share().then(share);
+
+// ---- kept looks, and compare two ----
+const kept = [], picked = [];
+$('keep').onclick = () => {
+  if (!S.cache[S.scene]) return;
+  kept.unshift({ ...nowLook(), sw: PARTS.map(([k]) => hex(S.paint[k].c)), id: Date.now() });
+  renderLooks(); toast(`Kept · ${kept.length} to compare`);
+};
+const TICK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+function renderLooks() {
+  $('keptN').textContent = kept.length || '';
+  $('looksHint').hidden = kept.length > 0; $('cmpbar').hidden = !kept.length;
+  $('looks').innerHTML = kept.map(k => `<figure data-id="${k.id}"><img src="${k.src}" alt=""><button class="pick2${picked.includes(k.id) ? ' on' : ''}" aria-label="Pick to compare">${picked.includes(k.id) ? TICK : ''}</button><figcaption>${k.sw.map(c => `<i style="background:${c}"></i>`).join('')}${esc(k.label)}</figcaption></figure>`).join('');
+  $('cmpT').textContent = picked.length === 2 ? 'Ready to compare' : picked.length === 1 ? 'Tick one more, or compare with now' : 'Tick two looks to compare';
+}
+$('looks').addEventListener('click', e => {
+  const f = e.target.closest('figure'); if (!f) return;
+  const id = +f.dataset.id, look = kept.find(k => k.id === id);
+  if (e.target.closest('.pick2')) {
+    const i = picked.indexOf(id);
+    if (i >= 0) picked.splice(i, 1); else { picked.push(id); if (picked.length > 2) picked.shift(); }
+    renderLooks();
+  } else openViewer(look);
+});
+$('cmpGo').onclick = () => {
+  const [a, b] = picked.map(id => kept.find(k => k.id === id));
+  if (!a) return toast('Tick a look first');
+  openViewer(a, b || nowLook());
+};
+
+renderShades();
+renderLooks();
+setScene('1');
+}
+
+</script>
+</body>
+</html>
