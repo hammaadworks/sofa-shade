@@ -12,9 +12,12 @@ One HTML file, no dependencies. `build.py` inlines the photos (base64) and zones
 ## Own rooms
 Photo downscaled to 1280px, sent to Claude (`sample.json`, images, tier complex) with a prompt asking for 0-1000 polygons per group. Rooms (photo + zones) and brush strokes persist in localStorage (`sofa-rooms`, `sofa-edits`); saved colours in `sofa-mine`.
 
+## Waitlist
+Form in a dialog; the lead is kept in localStorage (`sofa-lead`) so a return visit shows the thank-you. `build.py` writes `LARK_WEBHOOK_URL` into the page; the post is `no-cors` text/plain (Lark sends no CORS headers), so success is unknowable and the artifact build (no URL, fetch blocked) falls back to WhatsApp only. Visitor text is stripped of markdown and `<>` before it goes into the Lark card. The webhook URL is visible in the public page source: anyone could post to that group, so the bot has Lark's keyword check on (`Sofa Shade`, which the card title carries; messages without it are refused), and a relay is the fix if spam shows up.
+
 ## Lighting
 Post-process on a buffer canvas: brightness filter, multiply tint (warm/cool), screen gradient from the top left (sunlight).
 
 ## Limits found
-- claude.ai artifacts block the camera (getUserMedia) and probably Web Share; share falls back to press-and-hold in the full-screen viewer.
+- claude.ai artifacts block the camera (getUserMedia) and Web Share (no capability unlocks them); share falls back to press-and-hold in the full-screen viewer. The GitHub Pages copy has the live camera, but no `window.claude`, so own-photo outlining shows a toast there.
 - Claude cannot generate images, so putting a sofa into an empty room would need an image model.

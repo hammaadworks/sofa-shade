@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sofa Shade</title>
-<meta name="claude:search" content="A room visualiser that recolours the sofa in a living room photo to any fabric shade. Tap a colour swatch or snap a photo of a fabric and drag to pick its colour; paint seats and back separately, change the room lighting, hold to see the original and keep looks to compare.">
+<meta name="claude:search" content="A room visualiser that recolours the sofa in a living room photo to any fabric shade. Tap a colour swatch or snap a photo of a fabric and drag to pick its colour; paint seats and back separately, change the room lighting, hold to see the original and keep looks to compare. Sofa shops can join a waitlist and reach the maker on WhatsApp.">
 <style>
   :root { color-scheme:light dark; --bg:light-dark(#f6f3ef,#1c1917); --card:light-dark(#fff,#272320); --ink:light-dark(#2a2522,#f3ede7); --mute:light-dark(#71675f,#a89f98); --line:light-dark(#e4ddd6,#3d3631); --acc:#8a5a44; --acc-ink:#fff; --shadow:0 6px 20px rgba(40,25,15,.18); }
   * { box-sizing:border-box; min-width:0; }
@@ -165,6 +165,32 @@
   .vbar.bot { bottom:0; padding-bottom:calc(12px + env(safe-area-inset-bottom)); justify-content:center; }
   .vbar .ov { position:static; }
   .vlab { max-width:45%; padding:6px 10px; border-radius:10px; background:rgba(0,0,0,.55); color:#fff; font-size:12px; line-height:1.3; }
+  /* waitlist: a card above the tabs, a dialog with the form */
+  .cta { display:flex; align-items:center; gap:10px; margin:0 0 10px; padding:10px 10px 10px 14px; background:var(--card); border:1px solid var(--line); border-radius:14px; font-size:14px; color:var(--mute); line-height:1.3; }
+  .cta b { display:block; color:var(--ink); font-size:15px; }
+  .cta > div { flex:1; }
+  .cta button { flex:none; }
+  .wl { position:fixed; inset:0; z-index:45; display:flex; align-items:flex-end; justify-content:center; background:rgba(20,14,10,.45); animation:vIn .2s ease-out; }
+  .wl form, .wl .done { width:100%; max-width:440px; max-height:92vh; overflow-y:auto; background:var(--card); border-radius:20px 20px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); -webkit-user-select:text; user-select:text; }
+  .wl header { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:6px; }
+  .wl h2 { margin:0; font-size:18px; }
+  .wl p { margin:2px 0 0; font-size:13px; color:var(--mute); }
+  .wl label.f { display:block; margin-top:12px; font-size:13px; font-weight:600; }
+  .wl input:not([type=radio]), .wl textarea { display:block; width:100%; margin-top:5px; font:inherit; font-size:16px; padding:11px 12px; border-radius:12px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  .wl input:focus-visible, .wl textarea:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  .wl textarea { min-height:70px; resize:vertical; }
+  .who { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .who label { position:relative; }
+  .who input { position:absolute; opacity:0; }
+  .who span { display:inline-flex; align-items:center; min-height:40px; padding:6px 14px; border-radius:999px; border:1px solid var(--line); font-size:14px; font-weight:500; cursor:pointer; }
+  .who input:checked + span { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .who input:focus-visible + span { outline:2px solid var(--acc); outline-offset:2px; }
+  .wl .err { color:#b3261e; font-size:13px; margin-top:8px; min-height:1em; }
+  .wl .main, .wl a.btn { width:100%; margin-top:12px; text-decoration:none; }
+  a.wa { background:#1f8f4e; color:#fff; border-color:#1f8f4e; font-weight:600; }
+  .wl .or { margin-top:12px; font-size:13px; color:var(--mute); text-align:center; }
+  .wl .or b { color:var(--ink); }
+  @media (min-width:600px) { .wl { align-items:center; } .wl form, .wl .done { border-radius:20px; } }
   .vhint { position:absolute; left:50%; bottom:calc(70px + env(safe-area-inset-bottom)); transform:translateX(-50%); color:rgba(255,255,255,.75); font-size:12px; white-space:nowrap; pointer-events:none; }
 </style>
 </head>
@@ -186,6 +212,7 @@
       <div class="parts" id="parts" aria-label="What to paint"></div>
     </section>
     <section>
+      <div class="cta"><div><b>Want this for your sofa shop?</b>Show customers their sofa in every fabric.</div><button class="main" id="wlOpen">Join waitlist</button></div>
       <nav class="tabs" role="tablist">
         <button data-t="colours" class="on">Colours</button>
         <button data-t="rooms">Rooms</button>
@@ -254,6 +281,30 @@
     <button class="ov" id="vShare"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button>
     <button class="ov" id="vMode" hidden><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="8" rx="1.5"/><rect x="4" y="13" width="16" height="8" rx="1.5"/></svg><span>Stack</span></button>
     <button class="ov" id="vClose"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button>
+  </div>
+</div>
+<div class="wl" id="wl" hidden role="dialog" aria-modal="true" aria-labelledby="wlH">
+  <form id="wlForm" novalidate>
+    <header><div><h2 id="wlH">Join the waitlist</h2><p>Get Sofa Shade for your shop, or ask about it. I reply on WhatsApp.</p></div><button type="button" class="x" id="wlX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <label class="f">Your name<input id="wlName" autocomplete="name" maxlength="80" required></label>
+    <label class="f">WhatsApp number<input id="wlPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="+91 98765 43210" required></label>
+    <label class="f">Email (optional)<input id="wlEmail" type="email" autocomplete="email" maxlength="120"></label>
+    <div class="f" style="margin-top:12px;font-size:13px;font-weight:600">I am</div>
+    <div class="who" id="wlWho">
+      <label><input type="radio" name="who" value="Sofa shop or maker" checked><span>A sofa shop or maker</span></label>
+      <label><input type="radio" name="who" value="Interior designer"><span>An interior designer</span></label>
+      <label><input type="radio" name="who" value="Buying a sofa"><span>Buying a sofa</span></label>
+    </div>
+    <label class="f">Anything to add (optional)<textarea id="wlNote" maxlength="500" placeholder="City, shop name, what you need"></textarea></label>
+    <div class="err" id="wlErr" role="alert"></div>
+    <button class="main" type="submit" id="wlGo">Join waitlist</button>
+    <div class="or">Or write to <b>hammaad.py@gmail.com</b></div>
+  </form>
+  <div class="done" id="wlDone" hidden>
+    <header><div><h2>Thank you, <span id="wlWhoName"></span></h2><p id="wlDoneP">You are on the list. Send me a hello on WhatsApp so I can reach you faster.</p></div><button type="button" class="x" id="wlX2" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <a class="btn wa" id="wlWa" target="_blank" rel="noopener">Message on WhatsApp</a>
+    <div class="or">WhatsApp <b>+91 83104 28923</b> · email <b>hammaad.py@gmail.com</b></div>
+    <button type="button" id="wlEdit" style="width:100%;margin-top:8px">Edit my details</button>
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -823,6 +874,63 @@ $('cmpGo').onclick = () => {
   if (!a) return toast('Tick a look first');
   openViewer(a, b || nowLook());
 };
+
+// ---- waitlist: the lead goes to the Lark channel (where the page may reach it) and to WhatsApp ----
+const LARK = __LARK__; // Lark custom-bot webhook, filled in by build.py from LARK_WEBHOOK_URL; empty in the artifact build
+const WA = '918310428923';
+const wl = $('wl');
+function wlShow(on) {
+  wl.hidden = !on;
+  if (!on) return $('wlOpen').focus();
+  $('wlErr').textContent = '';
+  const sent = store.get('sofa-lead', null);
+  $('wlForm').hidden = !!sent; $('wlDone').hidden = !sent;
+  if (sent) wlDone(sent); else $('wlName').focus();
+}
+function wlDone(lead) {
+  $('wlWhoName').textContent = lead.name.split(' ')[0];
+  $('wlDoneP').textContent = lead.lark ? 'You are on the list. Send me a hello on WhatsApp so I can reach you faster.' : LARK ? 'That did not go through. Send it on WhatsApp, or tap Edit my details to try again.' : 'Send me your details on WhatsApp to join the list.';
+  const text = `Hi, I'd like to join the Sofa Shade waitlist.\nName: ${lead.name}\nI am: ${lead.who}${lead.note ? '\n' + lead.note : ''}`;
+  $('wlWa').href = `https://wa.me/${WA}?text=${encodeURIComponent(text)}`;
+  $('wlForm').hidden = true; $('wlDone').hidden = false; $('wlWa').focus();
+}
+const clean = v => v.replace(/[<>*_`[\]]/g, '').trim(); // no markup from visitors in the Lark card
+const plain = v => v.replace(/[<>[\]()*`]/g, '').trim(); // email keeps its underscores; no links or markup
+async function toLark(lead) {
+  if (!LARK) return false;
+  const lines = [`**${lead.name}** · ${lead.who}`, `WhatsApp: ${lead.phone}`, lead.email && `Email: ${lead.email}`, lead.note && `Note: ${lead.note}`,
+    `Looking at: ${label()}`, kept.length && `Kept looks: ${kept.map(k => k.label).slice(0, 5).join(' | ')}`, `Page: ${location.host || 'artifact'}`].filter(Boolean);
+  const body = JSON.stringify({ msg_type: 'interactive', card: { header: { title: { tag: 'plain_text', content: 'Sofa Shade waitlist' }, template: 'orange' }, elements: [{ tag: 'div', text: { tag: 'lark_md', content: lines.join('\n') } }] } });
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
+  try { await fetch(LARK, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body, signal: c.signal }); return true; } // opaque reply: sent is the best we can know
+  catch (e) { return e.name === 'AbortError'; } // a slow reply most likely still posted, so don't invite a duplicate
+  finally { clearTimeout(t); }
+}
+$('wlOpen').onclick = () => wlShow(true);
+$('wlForm').addEventListener('input', () => $('wlErr').textContent = '');
+$('wlX').onclick = $('wlX2').onclick = () => wlShow(false);
+let wlDown = null; wl.addEventListener('pointerdown', e => wlDown = e.target);
+wl.addEventListener('click', e => { if (e.target === wl && wlDown === wl) wlShow(false); }); // a text drag that ends on the backdrop doesn't close
+document.addEventListener('keydown', e => {
+  if (wl.hidden) return;
+  if (e.key === 'Escape') return wlShow(false);
+  if (e.key !== 'Tab') return; // keep focus inside the open panel
+  const f = [...wl.querySelectorAll('form:not([hidden]) :is(input,textarea,button):not(:disabled), .done:not([hidden]) :is(a,button)')].filter(el => el.type !== 'radio' || el.checked);
+  const i = f.indexOf(document.activeElement), n = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i === f.length - 1 ? 0 : i + 1);
+  e.preventDefault(); f[n].focus();
+});
+$('wlEdit').onclick = () => { const l = store.get('sofa-lead', null); if (l) { $('wlName').value = l.name; $('wlPhone').value = l.phone; $('wlEmail').value = l.email; $('wlNote').value = l.note; const r = [...document.querySelectorAll('#wlWho input')].find(x => x.value === l.who); if (r) r.checked = true; } $('wlDone').hidden = true; $('wlForm').hidden = false; $('wlName').focus(); };
+$('wlForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const lead = { name: clean($('wlName').value), phone: clean($('wlPhone').value), email: plain($('wlEmail').value), who: document.querySelector('#wlWho input:checked').value, note: clean($('wlNote').value) };
+  const digits = lead.phone.replace(/\D/g, '');
+  const err = !lead.name ? 'Please add your name' : (digits.length < 8 || digits.length > 15 || !/^[+\d\s().-]+$/.test(lead.phone)) ? 'Please add a WhatsApp number with country code' : lead.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(lead.email) ? 'That email looks off' : '';
+  $('wlErr').textContent = err; if (err) return;
+  $('wlGo').disabled = true; $('wlGo').textContent = 'Sending…';
+  lead.lark = await toLark(lead);
+  $('wlGo').disabled = false; $('wlGo').textContent = 'Join waitlist';
+  store.set('sofa-lead', lead); wlDone(lead);
+});
 
 renderShades();
 renderLooks();
