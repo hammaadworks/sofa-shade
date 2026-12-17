@@ -96,7 +96,7 @@
   .pickwrap { position:relative; width:fit-content; margin:10px auto; }
   .sheet[data-mode=none] .pickwrap { display:none; }
   /* live camera, floating over the photo */
-  #pip { position:absolute; top:8px; right:8px; z-index:3; width:36%; max-width:240px; aspect-ratio:1; border-radius:16px; overflow:hidden; background:#111; border:2px solid #fff; box-shadow:0 8px 24px rgba(0,0,0,.35); touch-action:none; cursor:grab; animation:pipIn .3s cubic-bezier(.2,.8,.2,1); }
+  #pip { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right)); z-index:25; width:min(38vw, 220px); aspect-ratio:1; transition:width .2s cubic-bezier(.2,.8,.2,1), border-radius .2s; border-radius:16px; overflow:hidden; background:#111; border:2px solid #fff; box-shadow:0 8px 24px rgba(0,0,0,.35); touch-action:none; cursor:grab; animation:pipIn .3s cubic-bezier(.2,.8,.2,1); }
   @keyframes pipIn { from { transform:scale(.6); opacity:0; } }
   #live { display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
   #pipRing { position:absolute; left:50%; top:50%; width:30px; height:30px; margin:-15px 0 0 -15px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.4); pointer-events:none; }
@@ -104,7 +104,15 @@
   #pip .pipbar button { min-height:34px; padding:4px 12px; border:0; border-radius:999px; font-size:13px; font-weight:700; background:#fff; color:#2a2522; }
   #pip .pipbar button.x2 { width:34px; padding:0; background:rgba(0,0,0,.5); color:#fff; }
   #pip .pipbar svg { width:16px; height:16px; }
-  #pip.flash::after { content:""; position:absolute; inset:0; background:#fff; animation:flash .35s ease-out forwards; }
+  body.viewing #pip { z-index:60; }
+  #pip .mini-btn { position:absolute; top:6px; right:6px; width:30px; min-height:30px; height:30px; padding:0; border:0; border-radius:50%; background:rgba(0,0,0,.5); color:#fff; }
+  #pip .mini-btn svg { width:16px; height:16px; }
+  #pip.mini { width:64px; border-radius:50%; }
+  #pip .wb-btn { position:absolute; top:6px; left:6px; min-height:30px; height:30px; padding:0 10px; border:0; border-radius:999px; font-size:12px; font-weight:700; background:rgba(0,0,0,.5); color:#fff; }
+  #pip .wb-btn.on { background:#fff; color:#2a2522; }
+  #pip.mini .pipbar, #pip.mini .mini-btn, #pip.mini .wb-btn { display:none; }
+  #pip.mini #pipRing { width:22px; height:22px; margin:-11px 0 0 -11px; }
+  #pip.flash::after { content:""; position:absolute; inset:0; background:#fff; pointer-events:none; animation:flash .35s ease-out forwards; }
   @keyframes flash { to { opacity:0; } }
   body.live .fab { background:var(--ink); border-color:var(--ink); color:var(--bg); }
   #shadeCv { display:block; max-width:100%; max-height:min(38vh, 340px); border-radius:12px; touch-action:none; cursor:crosshair; }
@@ -116,7 +124,7 @@
   .sheet .row { display:flex; gap:8px; margin-top:10px; }
   .sheet .row > * { flex:1; }
 
-  .toast { position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:40; transform:translate(-50%, 20px); opacity:0; padding:10px 16px; border-radius:999px; background:var(--ink); color:var(--bg); font-size:14px; font-weight:600; transition:.25s cubic-bezier(.2,.8,.2,1); pointer-events:none; white-space:nowrap; }
+  .toast { position:fixed; left:50%; bottom:calc(88px + env(safe-area-inset-bottom)); z-index:70; transform:translate(-50%, 20px); opacity:0; padding:10px 16px; border-radius:999px; background:var(--ink); color:var(--bg); font-size:14px; font-weight:600; transition:.25s cubic-bezier(.2,.8,.2,1); pointer-events:none; white-space:nowrap; }
   .toast.show { transform:translate(-50%, 0); opacity:1; }
 
   @media (min-width:900px) {
@@ -200,7 +208,6 @@
     <section class="stage">
       <div class="frame">
         <canvas id="room" width="1600" height="1200" aria-label="Your hall with the sofa"></canvas>
-        <div id="pip" hidden aria-label="Live camera"><video id="live" playsinline muted autoplay></video><span id="pipRing"></span><div class="pipbar"><button id="snap">Snap</button><button class="x2" id="pipX" aria-label="Stop camera"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
         <button class="ov" id="orig" aria-label="Hold to see the original"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Before</button>
         <div class="ovr">
           <button class="ov ic" id="shareNow" aria-label="Share"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></button>
@@ -257,6 +264,7 @@
   </div>
 </main>
 
+<div id="pip" hidden aria-label="Live camera"><video id="live" playsinline muted autoplay></video><span id="pipRing"></span><button class="wb-btn" id="pipWb" aria-label="Set white: hold white paper in the circle, then tap">White</button><button class="x2 mini-btn" id="pipMin" aria-label="Minimise camera"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><div class="pipbar"><button id="snap">Snap</button><button class="x2" id="pipX" aria-label="Stop camera"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
 <button class="main fab" id="liveBtn"><svg viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg><span>Live camera</span></button>
 
 <div class="sheet" id="sheet" role="dialog" aria-label="Pick a colour from your fabric photo">
@@ -278,6 +286,7 @@
   <div class="vbar top"><span class="vlab" id="vLA"></span><span class="vlab" id="vLB" hidden></span></div>
   <div class="vhint" id="vHint">Pinch or double-tap to zoom</div>
   <div class="vbar bot">
+    <button class="ov" id="vLive"><svg viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg><span>Live camera</span></button>
     <button class="ov" id="vShare"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Share</button>
     <button class="ov" id="vMode" hidden><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="8" rx="1.5"/><rect x="4" y="13" width="16" height="8" rx="1.5"/></svg><span>Stack</span></button>
     <button class="ov" id="vClose"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>Close</button>
@@ -572,7 +581,7 @@ function sampleShade(x, y, r) {
 const ring = (fx, fy) => { $('ring').style.left = fx * 100 + '%'; $('ring').style.top = fy * 100 + '%'; };
 function setPicked(rgb) {
   pickRGB = rgb; $('pickSw').style.background = $('ring').style.background = $('pipRing').style.background = hex(rgb);
-  paint(rgb, 'Photo colour', true);
+  paint(rgb, 'Photo colour', true); if (stream) liveView();
 }
 function pickAt(fx, fy) {
   ring(fx, fy);
@@ -587,46 +596,116 @@ function setMode(m) {
 // Live camera in a floating window over the photo: the centre of the view paints the sofa, smoothed so it doesn't flicker.
 const vid = $('live'), pip = $('pip'), vc = document.createElement('canvas'), vg = vc.getContext('2d', { willReadFrequently: true });
 let stream = null, liveT = 0, smooth = null, shown = null;
+let startId = 0; // each start gets an id; a stop or a newer start makes older ones give up
 async function startLive() {
-  stopLive(); closeSheet(); smooth = shown = null;
+  if (starting) return;
+  stopLive(); closeSheet(); smooth = shown = null; wb = [1, 1, 1]; $('pipWb').classList.remove('on'); // a new camera session balances itself afresh
+  const id = ++startId; starting = true; liveLabel();
+  let s = null;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 480 } }, audio: false });
-    pip.hidden = false; document.body.classList.add('live'); liveLabel();
+    s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 480 } }, audio: false });
+    if (id !== startId) { s.getTracks().forEach(t => t.stop()); return; }
+    stream = s; pip.hidden = false; document.body.classList.add('live'); liveLabel();
     vid.srcObject = stream; await vid.play(); tick();
-  } catch (e) { stopLive(); document.body.classList.add('picking'); setMode('none'); }
+  } catch (e) {
+    if (id !== startId) return; // stopped on purpose while starting
+    stopLive(); if (!vw.hidden) return toast('Live camera is not allowed here'); document.body.classList.add('picking'); setMode('none');
+  } finally { if (id === startId) { starting = false; liveLabel(); } }
 }
+// Camera colour: average the middle of the circle without its brightest and darkest fifth (shine, folds), then correct by the white reference.
+let raw = null, wb = [1, 1, 1], starting = false, locked = false;
+function trimmed(d) {
+  const px = []; for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2], d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114]);
+  px.sort((a, b) => a[3] - b[3]);
+  const keep = px.slice(Math.floor(px.length * 0.2), Math.ceil(px.length * 0.8)), c = [0, 0, 0];
+  for (const p of keep) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+  return c.map(v => v / keep.length);
+}
+const settle = ms => new Promise(r => setTimeout(r, ms));
+$('pipWb').onclick = async () => {
+  const b = $('pipWb'), t = stream && stream.getVideoTracks()[0], sid = startId, gone = () => sid !== startId;
+  if (!t || b.disabled) return;
+  b.disabled = true;
+  const fail = async msg => { wb = [1, 1, 1]; b.classList.remove('on'); smooth = shown = null; if (locked) { try { await t.applyConstraints({ advanced: [{ whiteBalanceMode: 'continuous', exposureMode: 'continuous' }] }); } catch (e) {} locked = false; } if (msg) toast(msg); };
+  try {
+    const cap = t.getCapabilities ? t.getCapabilities() : {}, can = m => (cap[m] || []).includes('manual');
+    if (locked) { try { await t.applyConstraints({ advanced: [{ whiteBalanceMode: 'continuous', exposureMode: 'continuous' }] }); } catch (e) {} locked = false; await settle(700); if (gone()) return; } // let the camera adapt to the new light first
+    if (can('whiteBalanceMode') || can('exposureMode')) { // hold the camera's own colour and brightness at today's values (Android; most iPhones ignore this)
+      const st = t.getSettings ? t.getSettings() : {}, lock = {};
+      if (can('whiteBalanceMode')) { lock.whiteBalanceMode = 'manual'; if (st.colorTemperature) lock.colorTemperature = st.colorTemperature; }
+      if (can('exposureMode')) { lock.exposureMode = 'manual'; if (st.exposureTime) lock.exposureTime = st.exposureTime; }
+      try { await t.applyConstraints({ advanced: [lock] }); if (!gone()) locked = true; } catch (e) {}
+      await settle(300); if (gone()) return;
+    }
+    raw = null; await settle(260); // measure on fresh frames, after the lock
+    if (gone()) return;
+    if (!raw) return fail('Could not read the camera. Try again');
+    if (Math.min(...raw) < 50) return fail('Too dark for white. Move into the light');
+    wb = raw.map(v => Math.max(0.6, Math.min(2.5, 242 / v))); smooth = shown = null;
+    b.classList.add('on'); toast('White set. Colours now match this light');
+  } finally { b.disabled = false; }
+};
 function tick() {
   if (!stream) return;
   if (vid.videoWidth) {
     const W = 96, H = Math.round(W * vid.videoHeight / vid.videoWidth), r = 5; vc.width = W; vc.height = H;
     vg.drawImage(vid, 0, 0, W, H);
-    const d = vg.getImageData((W >> 1) - r, (H >> 1) - r, 2 * r, 2 * r).data, c = [0, 0, 0];
-    for (let i = 0; i < d.length; i += 4) { c[0] += d[i]; c[1] += d[i + 1]; c[2] += d[i + 2]; }
-    const avg = c.map(v => v / (d.length / 4));
+    raw = trimmed(vg.getImageData((W >> 1) - r, (H >> 1) - r, 2 * r, 2 * r).data);
+    const avg = raw.map((v, i) => Math.min(255, v * wb[i]));
     smooth = smooth ? smooth.map((v, i) => v * 0.55 + avg[i] * 0.45) : avg;
     if (!shown || Math.hypot(...smooth.map((v, i) => v - shown[i])) > 3) { shown = smooth; setPicked(smooth); }
   }
   liveT = setTimeout(tick, 120);
 }
 function stopLive() {
-  clearTimeout(liveT); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null;
-  pip.hidden = true; document.body.classList.remove('live'); liveLabel();
+  startId++; starting = false; raw = null; locked = false; clearTimeout(liveT); if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; vid.srcObject = null;
+  if (pip.contains(document.activeElement)) $('liveBtn').focus();
+  pip.hidden = true; pip.classList.remove('mini'); pip.removeAttribute('role'); pip.removeAttribute('tabindex'); pip.setAttribute('aria-label', 'Live camera'); pip.style.left = pip.style.top = pip.style.right = ''; document.body.classList.remove('live'); liveLabel();
 }
-function liveLabel() { $('liveBtn').lastElementChild.textContent = stream ? 'Stop camera' : 'Live camera'; }
-$('liveBtn').onclick = () => stream ? stopLive() : startLive();
+function liveLabel() { $('liveBtn').lastElementChild.textContent = $('vLive').lastElementChild.textContent = stream ? 'Stop camera' : starting ? 'Starting… tap to cancel' : 'Live camera'; }
+$('liveBtn').onclick = () => stream || starting ? stopLive() : startLive();
 $('pipX').onclick = stopLive;
-$('snap').onclick = () => { saveColour(); pip.classList.remove('flash'); void pip.offsetWidth; pip.classList.add('flash'); shown = smooth; };
-document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stopLive(); });
+$('snap').onclick = () => { saveColour(); liveView(); pip.classList.remove('flash'); void pip.offsetWidth; pip.classList.add('flash'); shown = smooth; };
+document.addEventListener('visibilitychange', () => { if (document.hidden && (stream || starting)) stopLive(); });
+// The camera window floats over the whole screen: drag it anywhere, it snaps to the nearer side; minimise to a bubble that keeps painting.
+const saProbe = document.createElement('div'); // reads the phone's notch and home-bar insets
+saProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+document.body.append(saProbe);
+const inset = side => parseFloat(getComputedStyle(saProbe)['padding' + { t: 'Top', r: 'Right', b: 'Bottom', l: 'Left' }[side]]) || 0;
+function placePip(left, top, w) { // keep it on screen, out of the notch, and clear of the camera button at the bottom
+  w = w || pip.getBoundingClientRect().width;
+  pip.style.left = Math.max(12 + inset('l'), Math.min(innerWidth - w - 12 - inset('r'), left)) + 'px';
+  pip.style.top = Math.max(12 + inset('t'), Math.min(innerHeight - w - 92 - inset('b'), top)) + 'px'; pip.style.right = 'auto';
+}
 pip.addEventListener('pointerdown', e => {
   if (e.target.closest('button')) return;
-  const f = pip.parentElement.getBoundingClientRect(), p = pip.getBoundingClientRect(), dx = e.clientX - p.left, dy = e.clientY - p.top;
-  pip.setPointerCapture(e.pointerId);
+  const p = pip.getBoundingClientRect(), dx = e.clientX - p.left, dy = e.clientY - p.top, x0 = e.clientX, y0 = e.clientY;
+  let moved = false;
+  pip.setPointerCapture(e.pointerId); pip.style.transition = 'none';
   pip.onpointermove = m => {
-    pip.style.left = Math.max(0, Math.min(f.width - p.width, m.clientX - f.left - dx)) + 'px';
-    pip.style.top = Math.max(0, Math.min(f.height - p.height, m.clientY - f.top - dy)) + 'px'; pip.style.right = 'auto';
+    if (Math.hypot(m.clientX - x0, m.clientY - y0) > 6) moved = true;
+    if (!moved) return;
+    pip.style.left = Math.max(0, Math.min(innerWidth - p.width, m.clientX - dx)) + 'px';
+    pip.style.top = Math.max(0, Math.min(innerHeight - p.height, m.clientY - dy)) + 'px'; pip.style.right = 'auto';
   };
-  pip.onpointerup = pip.onpointercancel = () => pip.onpointermove = null;
+  pip.onpointerup = pip.onpointercancel = () => {
+    pip.onpointermove = null; pip.style.transition = '';
+    if (!moved) { if (pip.classList.contains('mini')) setMini(false); return; }
+    const r = pip.getBoundingClientRect();
+    placePip(r.left + r.width / 2 < innerWidth / 2 ? 0 : innerWidth, r.top, r.width); // snap to the nearer side
+  };
 });
+function setMini(on) {
+  const r = pip.getBoundingClientRect(), right = r.left + r.width / 2 > innerWidth / 2, w = on ? 64 : Math.min(innerWidth * 0.38, 220);
+  pip.classList.toggle('mini', on);
+  if (on) { pip.setAttribute('role', 'button'); pip.tabIndex = 0; pip.setAttribute('aria-label', 'Live camera, minimised. Press to open'); }
+  else { pip.removeAttribute('role'); pip.removeAttribute('tabindex'); pip.setAttribute('aria-label', 'Live camera'); }
+  if (pip.style.left) placePip(right ? innerWidth : 0, r.top, w);
+  (on ? pip : $('pipMin')).focus();
+}
+$('pipMin').onclick = () => setMini(true);
+pip.addEventListener('keydown', e => { if (pip.classList.contains('mini') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setMini(false); } });
+addEventListener('resize', () => { if (pip.style.left) { const r = pip.getBoundingClientRect(); placePip(r.left, r.top, r.width); } });
 
 function loadImage(file) {
   return new Promise((ok, no) => { const im = new Image(); im.onload = () => { ok(im); URL.revokeObjectURL(im.src); }; im.onerror = no; im.src = URL.createObjectURL(file); });
@@ -773,11 +852,12 @@ function zoomAt(mx, my, s) { s = Math.max(1, Math.min(12, s)); VS.x = mx - (mx -
 function setSplit(f) { VS.split = Math.max(0, Math.min(1, f)); vB.style.clipPath = `inset(0 0 0 ${VS.split * 100}%)`; $('vH').style.left = VS.split * 100 + '%'; }
 // a = {src, label}; b optional for compare
 function openViewer(a, b) {
+  VS.live = !!a.live && !b; $('vLive').hidden = !VS.live; liveLabel(); document.body.classList.add('viewing');
   vA.src = a.src; $('vLA').textContent = a.label;
   vB.hidden = $('vH').hidden = $('vLB').hidden = !b;
   if (b) { vB.src = b.src; $('vLB').textContent = b.label; setSplit(0.5); }
   $('vHint').textContent = b ? 'Drag the handle to compare · pinch to zoom' : 'Pinch or double-tap to zoom';
-  VS.share = b ? () => sideBySide(a, b) : () => Promise.resolve(a);
+  VS.share = b ? () => sideBySide(a, b) : () => Promise.resolve(VS.live ? nowLook() : a); // live: share what is on screen now
   $('vMode').hidden = !b; vw.hidden = false;
   const im = new Image(); im.onload = () => { VS.ratio = im.width / im.height; setStack(!!b && innerHeight > innerWidth); }; im.src = a.src;
 }
@@ -785,9 +865,17 @@ function setStack(on) {
   vw.classList.toggle('stack', on); $('vMode').lastElementChild.textContent = on ? 'Slider' : 'Stack';
   fit(on ? VS.ratio / 2 : VS.ratio);
 }
-$('vClose').onclick = () => { vw.hidden = true; vw.classList.remove('stack'); };
+const closeViewer = () => { vw.hidden = true; vw.classList.remove('stack'); document.body.classList.remove('viewing'); VS.live = false; };
+$('vClose').onclick = closeViewer;
+$('vLive').onclick = () => stream || starting ? stopLive() : startLive();
+// while the camera paints, the full-screen picture follows it (a few times a second at most)
+let vT = 0;
+function liveView() {
+  if (vw.hidden || !VS.live || vT) return;
+  vT = setTimeout(() => { vT = 0; if (vw.hidden || !VS.live) return; requestAnimationFrame(() => { if (vw.hidden || !VS.live) return; vA.src = room.toDataURL('image/jpeg', 0.85); $('vLA').textContent = label(); }); }, 250);
+}
 $('vMode').onclick = () => setStack(!vw.classList.contains('stack'));
-addEventListener('keydown', e => { if (e.key === 'Escape' && !vw.hidden) vw.hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !vw.hidden) closeViewer(); });
 addEventListener('resize', () => { if (!vw.hidden && VS.ratio) fit(vw.classList.contains('stack') ? VS.ratio / 2 : VS.ratio); });
 const pts = new Map(); let pinch = null, lastTap = 0, dragSplit = false;
 vw.addEventListener('pointerdown', e => {
@@ -816,7 +904,7 @@ const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!
 vw.addEventListener('pointerup', up); vw.addEventListener('pointercancel', up);
 vw.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, VS.s * Math.exp(-e.deltaY * 0.002)); }, { passive: false });
 
-const nowLook = () => ({ src: room.toDataURL('image/jpeg', 0.9), label: label() });
+const nowLook = () => ({ src: room.toDataURL('image/jpeg', 0.9), label: label(), live: true });
 $('full').onclick = () => openViewer(nowLook());
 room.addEventListener('click', () => { if (!S.fix) openViewer(nowLook()); });
 
@@ -840,7 +928,8 @@ async function share(look) {
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
-  if (vw.hidden || vA.src !== look.src) openViewer(look);
+  if (vw.hidden || !VS.live && vA.src !== look.src) openViewer({ ...look, live: false });
+  else if (VS.live) { VS.live = false; vA.src = look.src; VS.share = () => Promise.resolve(look); } // hold still on the shared frame while they press and hold
   toast('Press and hold the picture, then tap Share');
 }
 $('shareNow').onclick = () => share(nowLook());
@@ -850,7 +939,7 @@ $('vShare').onclick = () => VS.share && VS.share().then(share);
 const kept = [], picked = [];
 $('keep').onclick = () => {
   if (!S.cache[S.scene]) return;
-  kept.unshift({ ...nowLook(), sw: PARTS.map(([k]) => hex(S.paint[k].c)), id: Date.now() });
+  kept.unshift({ ...nowLook(), live: false, sw: PARTS.map(([k]) => hex(S.paint[k].c)), id: Date.now() });
   renderLooks(); toast(`Kept · ${kept.length} to compare`);
 };
 const TICK = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
